@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title><%= book.title %></title>
+</head>
+<body>
+    <h1>📖 <%= book.title %></h1>
+    
+    <p><strong>Авторы:</strong> <%= book.authors %></p>
+    <p><strong>Описание:</strong> <%= book.description || 'Нет описания' %></p>
+    <p><strong>В избранном:</strong> <%= book.favorite ? 'Да' : 'Нет' %></p>
+    
+    <% if (book.fileBook && book.fileBook.trim()) { %>
+        <p><strong>Файл:</strong> <a href="/api/books/<%= book.id %>/download">Скачать</a></p>
+    <% } %>
+    
+    <hr>
+    
+    <a href="/update/<%= book.id %>">✏️ Редактировать</a>
+    <button onclick="deleteBook('<%= book.id %>')">🗑️ Удалить</button>
+    <a href="/">← Назад</a>
+    
+    <script>
+        async function deleteBook(id) {
+            if (confirm('Удалить книгу?')) {
+                await fetch(`/api/books/${id}`, { method: 'DELETE' });
+                window.location.href = '/';
+            }
+        }
+    </script>
+</body>
+</html>

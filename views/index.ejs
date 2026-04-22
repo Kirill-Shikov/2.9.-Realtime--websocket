@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Библиотека</title>
+</head>
+<body>
+    <h1>📚 Список книг</h1>
+    
+    <a href="/create">➕ Создать книгу</a>
+    
+    <hr>
+    
+    <% if (books.length > 0) { %>
+        <ul>
+            <% books.forEach(book => { %>
+                <li>
+                    <strong><%= book.title %></strong> - <%= book.authors %>
+                    <a href="/books/<%= book.id %>">📖 Просмотр</a>
+                    <a href="/update/<%= book.id %>">✏️ Редактировать</a>
+                </li>
+            <% }); %>
+        </ul>
+    <% } else { %>
+        <p>Нет ни одной книги</p>
+    <% } %>
+</body>
+</html>

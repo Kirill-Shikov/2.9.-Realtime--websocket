@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Редактирование</title>
+</head>
+<body>
+    <h1>✏️ Редактирование: <%= book.title %></h1>
+    
+    <form id="bookForm" enctype="multipart/form-data">
+        <p>
+            <label>Название книги *</label><br>
+            <input type="text" name="title" id="title" value="<%= book.title %>" required>
+        </p>
+        
+        <p>
+            <label>Авторы *</label><br>
+            <input type="text" name="authors" id="authors" value="<%= book.authors %>" required>
+        </p>
+        
+        <p>
+            <label>Описание</label><br>
+            <textarea name="description" id="description" rows="3" cols="40"><%= book.description || '' %></textarea>
+        </p>
+        
+        <p>
+            <label>В избранное</label><br>
+            <select name="favorite" id="favorite">
+                <option value="false" <%= book.favorite === false ? 'selected' : '' %>>Нет</option>
+                <option value="true" <%= book.favorite === true ? 'selected' : '' %>>Да</option>
+            </select>
+        </p>
+        
+        <% if (book.fileBook && book.fileBook.trim()) { %>
+            <p>
+                <strong>Текущий файл:</strong> 
+                <a href="/api/books/<%= book.id %>/download">Скачать</a>
+            </p>
+        <% } %>
+        
+        <p>
+            <label>Заменить файл (PDF, EPUB)</label><br>
+            <input type="file" name="fileBook" id="fileBook">
+        </p>
+        
+        <button type="submit">💾 Сохранить</button>
+        <a href="/books/<%= book.id %>">Отмена</a>
+    </form>
+    
+    <script>
+        document.getElementById('bookForm').onsubmit = async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            formData.append('title', document.getElementById('title').value);
+            formData.append('authors', document.getElementById('authors').value);
+            formData.append('description', document.getElementById('description').value);
+            formData.append('favorite', document.getElementById('favorite').value);
+            
+            const file = document.getElementById('fileBook').files[0];
+            if (file) formData.append('fileBook', file);
+            
+            const res = await fetch(`/api/books/<%= book.id %>`, { method: 'PUT', body: formData });
+            if (res.ok) {
+                const book = await res.json();
+                window.location.href = `/books/${book.id}`;
+            } else {
+                alert('Ошибка при сохранении');
+            }
+        };
+    </script>
+</body>
+</html>
