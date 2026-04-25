@@ -1,0 +1,22 @@
+version: '3.8'
+services:
+  library-app:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./uploads:/app/uploads
+    depends_on:
+      - counter-service
+    networks:
+      - library-net
+
+  counter-service:
+    build: ./counter-service
+    ports:
+      - "3001:3001"
+    networks:
+      - library-net
+
+networks:
+  library-net:
