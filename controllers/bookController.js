@@ -1,28 +1,36 @@
 const Book = require('../models/Book');
+const fs = require('fs');
 const path = require('path');
 
 class BookController {
-  // получить все книги
-  getAllBooks(req, res) {
-    const books = global.books || [];
-    const booksJson = books.map(book => book.toJSON());
-    res.status(200).json(booksJson);
-  }
-
-  //  получить книгу по ID
-  getBookById(req, res) {
-    const { id } = req.params;
-    const book = global.books?.find(book => book.id === id);
-
-    if (!book) {
-      return res.status(404).json({ error: 'Книга не найдена' });
+  //  получить все книги
+  async getAllBooks(req, res) {
+    try {
+      const books = await Book.find();
+      res.status(200).json(books);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
     }
-
-    res.status(200).json(book.toJSON());
   }
 
-  // создать книгу (с загрузкой файла)
-  createBook(req, res) {
+  // получить книгу по ID
+  async getBookById(req, res) {
+    try {
+      const { id } = req.params;
+      const book = await Book.findById(id);
+      
+      if (!book) {
+        return res.status(404).json({ error: 'Книга не найдена' });
+      }
+      
+      res.status(200).json(book);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  // создать книгу
+  async createBook(req, res) {
     try {
       const { title, description, authors, favorite, fileCover, fileName } = req.body;
       
@@ -34,98 +42,105 @@ class BookController {
       // Получаем информацию о загруженном файле
       const fileBook = req.file ? req.file.path : '';
 
-      // Создаем экземпляр класса Book
-      const newBook = new Book(
-        Book.generateId(),
+      // Создаем книгу в базе данных
+      const newBook = new Book({
         title,
-        description,
+        description: description || '',
         authors,
-        favorite === 'true' || favorite === true,
-        fileCover,
-        fileName || (req.file ? req.file.originalname : ''),
+        favorite: favorite || 'false',
+        fileCover: fileCover || '',
+        fileName: fileName || (req.file ? req.file.originalname : ''),
         fileBook
-      );
+      });
 
-      if (!global.books) global.books = [];
-      global.books.push(newBook);
-      
-      res.status(201).json(newBook.toJSON());
+      await newBook.save();
+      res.status(201).json(newBook);
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
   }
 
   // редактировать книгу
-  updateBook(req, res) {
-    const { id } = req.params;
-    const updateData = req.body;
-
-    const bookIndex = global.books?.findIndex(book => book.id === id);
-
-    if (bookIndex === -1) {
-      return res.status(404).json({ error: 'Книга не найдена' });
-    }
-
-    // Если загружен новый файл, обновляем и его
-    if (req.file) {
-      updateData.fileBook = req.file.path;
-      updateData.fileName = req.file.originalname;
-    }
-
-    // Обновляем книгу
-    const updatedBook = global.books[bookIndex].update(updateData);
-    global.books[bookIndex] = updatedBook;
-
-    res.status(200).json(updatedBook.toJSON());
-  }
-
-  // удалить книгу
-  deleteBook(req, res) {
-    const { id } = req.params;
-    const fs = require('fs');
-    
-    const bookIndex = global.books?.findIndex(book => book.id === id);
-
-    if (bookIndex === -1) {
-      return res.status(404).json({ error: 'Книга не найдена' });
-    }
-
-    // Удаляем файл книги, если он существует
-    const book = global.books[bookIndex];
-    if (book.fileBook && fs.existsSync(book.fileBook)) {
-      fs.unlinkSync(book.fileBook);
-    }
-
-    global.books.splice(bookIndex, 1);
-    res.status(200).json('ok');
-  }
-
-  // скачать файл книги
-  downloadBook(req, res) {
-    const { id } = req.params;
-    const book = global.books?.find(book => book.id === id);
-
-    if (!book) {
-      return res.status(404).json({ error: 'Книга не найдена' });
-    }
-
-    if (!book.fileBook || !book.fileBook.trim()) {
-      return res.status(404).json({ error: 'Файл книги не найден' });
-    }
-
-    // Проверяем существование файла
-    const fs = require('fs');
-    if (!fs.existsSync(book.fileBook)) {
-      return res.status(404).json({ error: 'Файл книги отсутствует на сервере' });
-    }
-
-    // Отправляем файл на скачивание
-    res.download(book.fileBook, book.fileName || 'book.pdf', (err) => {
-      if (err) {
-        console.error('Ошибка при скачивании файла:', err);
-        res.status(500).json({ error: 'Ошибка при скачивании файла' });
+  async updateBook(req, res) {
+    try {
+      const { id } = req.params;
+      const updateData = req.body;
+      
+      // Если загружен новый файл, обновляем и его
+      if (req.file) {
+        updateData.fileBook = req.file.path;
+        updateData.fileName = req.file.originalname;
       }
-    });
+      
+      const updatedBook = await Book.findByIdAndUpdate(
+        id,
+        updateData,
+        { new: true, runValidators: true }
+      );
+      
+      if (!updatedBook) {
+        return res.status(404).json({ error: 'Книга не найдена' });
+      }
+      
+      res.status(200).json(updatedBook);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  //  удалить книгу
+  async deleteBook(req, res) {
+    try {
+      const { id } = req.params;
+      
+      // Находим книгу перед удалением
+      const book = await Book.findById(id);
+      
+      if (!book) {
+        return res.status(404).json({ error: 'Книга не найдена' });
+      }
+      
+      // Удаляем файл книги, если он существует
+      if (book.fileBook && fs.existsSync(book.fileBook)) {
+        fs.unlinkSync(book.fileBook);
+      }
+      
+      // Удаляем книгу из базы данных
+      await Book.findByIdAndDelete(id);
+      
+      res.status(200).json('ok');
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  //  скачать файл книги
+  async downloadBook(req, res) {
+    try {
+      const { id } = req.params;
+      const book = await Book.findById(id);
+      
+      if (!book) {
+        return res.status(404).json({ error: 'Книга не найдена' });
+      }
+      
+      if (!book.fileBook || !book.fileBook.trim()) {
+        return res.status(404).json({ error: 'Файл книги не найден' });
+      }
+      
+      if (!fs.existsSync(book.fileBook)) {
+        return res.status(404).json({ error: 'Файл книги отсутствует на сервере' });
+      }
+      
+      res.download(book.fileBook, book.fileName || 'book.pdf', (err) => {
+        if (err) {
+          console.error('Ошибка при скачивании:', err);
+          res.status(500).json({ error: 'Ошибка при скачивании файла' });
+        }
+      });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
   }
 }
 

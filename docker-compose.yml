@@ -1,22 +1,31 @@
-version: '3.8'
 services:
+  mongodb:
+    image: mongo:latest
+    container_name: library-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - library-network
+
   library-app:
     build: .
+    container_name: library-app
     ports:
       - "3000:3000"
+    depends_on:
+      - mongodb
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017/library
     volumes:
       - ./uploads:/app/uploads
-    depends_on:
-      - counter-service
     networks:
-      - library-net
-
-  counter-service:
-    build: ./counter-service
-    ports:
-      - "3001:3001"
-    networks:
-      - library-net
+      - library-network
 
 networks:
-  library-net:
+  library-network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
