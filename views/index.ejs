@@ -8,16 +8,20 @@
     <h1>📚 Список книг</h1>
     
     <a href="/create">➕ Создать книгу</a>
+    &nbsp;|&nbsp;
+    <a href="/profile">👤 Мой профиль</a>
+    &nbsp;|&nbsp;
+    <a href="/api/user/logout">🚪 Выйти</a>
     
     <hr>
     
-    <% if (books.length > 0) { %>
+    <% if (books && books.length > 0) { %>
         <ul>
             <% books.forEach(book => { %>
                 <li>
                     <strong><%= book.title %></strong> - <%= book.authors %>
-                    <a href="/books/<%= book.id %>">📖 Просмотр</a>
-                    <a href="/update/<%= book.id %>">✏️ Редактировать</a>
+                    <a href="/books/<%= book._id %>">📖 Просмотр</a>
+                    <a href="/update/<%= book._id %>">✏️ Редактировать</a>
                 </li>
             <% }); %>
         </ul>

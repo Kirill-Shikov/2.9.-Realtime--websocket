@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 class BookController {
-  //  получить все книги
+  // получить все книги
   async getAllBooks(req, res) {
     try {
       const books = await Book.find();
@@ -34,27 +34,29 @@ class BookController {
     try {
       const { title, description, authors, favorite, fileCover, fileName } = req.body;
       
-      // Проверка обязательных полей
       if (!title || !authors) {
         return res.status(400).json({ error: 'Не все обязательные поля заполнены' });
       }
 
-      // Получаем информацию о загруженном файле
       const fileBook = req.file ? req.file.path : '';
 
-      // Создаем книгу в базе данных
       const newBook = new Book({
         title,
         description: description || '',
         authors,
-        favorite: favorite || 'false',
+        favorite: favorite === 'true' || favorite === true,
         fileCover: fileCover || '',
         fileName: fileName || (req.file ? req.file.originalname : ''),
         fileBook
       });
 
       await newBook.save();
-      res.status(201).json(newBook);
+      
+      res.status(201).json({
+        _id: newBook._id,
+        id: newBook._id,
+        ...newBook.toJSON()
+      });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
@@ -66,10 +68,13 @@ class BookController {
       const { id } = req.params;
       const updateData = req.body;
       
-      // Если загружен новый файл, обновляем и его
       if (req.file) {
         updateData.fileBook = req.file.path;
         updateData.fileName = req.file.originalname;
+      }
+      
+      if (updateData.favorite !== undefined) {
+        updateData.favorite = updateData.favorite === 'true' || updateData.favorite === true;
       }
       
       const updatedBook = await Book.findByIdAndUpdate(
@@ -88,33 +93,30 @@ class BookController {
     }
   }
 
-  //  удалить книгу
+  // удалить книгу
   async deleteBook(req, res) {
     try {
       const { id } = req.params;
       
-      // Находим книгу перед удалением
       const book = await Book.findById(id);
       
       if (!book) {
         return res.status(404).json({ error: 'Книга не найдена' });
       }
       
-      // Удаляем файл книги, если он существует
       if (book.fileBook && fs.existsSync(book.fileBook)) {
         fs.unlinkSync(book.fileBook);
       }
       
-      // Удаляем книгу из базы данных
       await Book.findByIdAndDelete(id);
       
-      res.status(200).json('ok');
+      res.status(200).send('ok');
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
   }
 
-  //  скачать файл книги
+  // скачать файл книги
   async downloadBook(req, res) {
     try {
       const { id } = req.params;

@@ -12,20 +12,35 @@
     <p><strong>В избранном:</strong> <%= book.favorite ? 'Да' : 'Нет' %></p>
     
     <% if (book.fileBook && book.fileBook.trim()) { %>
-        <p><strong>Файл:</strong> <a href="/api/books/<%= book.id %>/download">Скачать</a></p>
+        <p><strong>Файл:</strong> <a href="/api/books/<%= book._id %>/download">Скачать</a></p>
     <% } %>
     
     <hr>
     
-    <a href="/update/<%= book.id %>">✏️ Редактировать</a>
-    <button onclick="deleteBook('<%= book.id %>')">🗑️ Удалить</button>
+    <a href="/update/<%= book._id %>">✏️ Редактировать</a>
+    <button onclick="deleteBook('<%= book._id %>')">🗑️ Удалить</button>
     <a href="/">← Назад</a>
     
     <script>
         async function deleteBook(id) {
-            if (confirm('Удалить книгу?')) {
-                await fetch(`/api/books/${id}`, { method: 'DELETE' });
-                window.location.href = '/';
+            if (!id) {
+                alert('Ошибка: ID книги не найден');
+                return;
+            }
+            
+            if (!confirm('Удалить книгу?')) return;
+            
+            try {
+                const res = await fetch(`/api/books/${id}`, { method: 'DELETE' });
+                
+                if (res.ok) {
+                    window.location.href = '/';
+                } else {
+                    const error = await res.json();
+                    alert('Ошибка при удалении: ' + (error.error || 'Неизвестная ошибка'));
+                }
+            } catch (error) {
+                alert('Ошибка: ' + error.message);
             }
         }
     </script>

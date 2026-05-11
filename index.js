@@ -1,7 +1,10 @@
 const express = require('express');
 const mongoose = require('mongoose');
+const session = require('express-session');
+const passport = require('passport');
 const crypto = require('crypto');
 const bookRouter = require('./routes/books');
+const authRouter = require('./routes/auth');
 const fs = require('fs');
 const path = require('path');
 
@@ -33,11 +36,74 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static('public'));
 app.use('/uploads', express.static('uploads'));
 
-// Подключение роутера для API
+// ============ НАСТРОЙКА СЕССИЙ И PASSPORT ============
+app.use(session({
+  secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    maxAge: 24 * 60 * 60 * 1000
+  }
+}));
+
+app.use(passport.initialize());
+app.use(passport.session());
+
+// Настройка Passport
+const LocalStrategy = require('passport-local').Strategy;
+const User = require('./models/User');
+
+passport.use(new LocalStrategy(
+  { usernameField: 'email' },
+  async (email, password, done) => {
+    try {
+      const user = await User.findOne({ email });
+      if (!user) {
+        return done(null, false, { message: 'Неверный email или пароль' });
+      }
+      
+      const isValid = await user.comparePassword(password);
+      if (!isValid) {
+        return done(null, false, { message: 'Неверный email или пароль' });
+      }
+      
+      return done(null, user);
+    } catch (error) {
+      return done(error);
+    }
+  }
+));
+
+passport.serializeUser((user, done) => {
+  done(null, user.id);
+});
+
+passport.deserializeUser(async (id, done) => {
+  try {
+    const user = await User.findById(id);
+    done(null, user);
+  } catch (error) {
+    done(error);
+  }
+});
+
+// Middleware для проверки аутентификации
+function isAuthenticated(req, res, next) {
+  if (req.isAuthenticated()) {
+    return next();
+  }
+  res.redirect('/api/user/login');
+}
+
+// ============ РОУТЫ ============
+// Роуты аутентификации
+app.use('/api/user', authRouter);
+
+// API роуты (защищенные)
 app.use('/api', bookRouter);
 
-// Главная страница - список всех книг
-app.get('/', async (req, res) => {
+// Веб-роуты (защищенные)
+app.get('/', isAuthenticated, async (req, res) => {
   try {
     const Book = require('./models/Book');
     const books = await Book.find().lean();
@@ -45,7 +111,8 @@ app.get('/', async (req, res) => {
     
     res.render('index', { 
       title: 'Библиотека - список книг',
-      books: books || []
+      books: books || [],
+      user: req.user
     });
   } catch (error) {
     console.error('Error loading books:', error.message);
@@ -56,8 +123,7 @@ app.get('/', async (req, res) => {
   }
 });
 
-// Страница просмотра книги
-app.get('/books/:id', async (req, res) => {
+app.get('/books/:id', isAuthenticated, async (req, res) => {
   try {
     const { id } = req.params;
     const Book = require('./models/Book');
@@ -72,7 +138,8 @@ app.get('/books/:id', async (req, res) => {
     
     res.render('view', { 
       title: book.title,
-      book: book.toJSON ? book.toJSON() : book
+      book: book.toJSON ? book.toJSON() : book,
+      user: req.user
     });
   } catch (error) {
     console.error('Error loading book:', error.message);
@@ -83,15 +150,14 @@ app.get('/books/:id', async (req, res) => {
   }
 });
 
-// Страница создания книги
-app.get('/create', (req, res) => {
+app.get('/create', isAuthenticated, (req, res) => {
   res.render('create', { 
-    title: 'Создание новой книги' 
+    title: 'Создание новой книги',
+    user: req.user
   });
 });
 
-// Страница редактирования книги
-app.get('/update/:id', async (req, res) => {
+app.get('/update/:id', isAuthenticated, async (req, res) => {
   try {
     const { id } = req.params;
     const Book = require('./models/Book');
@@ -106,7 +172,8 @@ app.get('/update/:id', async (req, res) => {
     
     res.render('update', { 
       title: `Редактирование: ${book.title}`,
-      book: book.toJSON ? book.toJSON() : book
+      book: book.toJSON ? book.toJSON() : book,
+      user: req.user
     });
   } catch (error) {
     console.error('Error loading book for edit:', error.message);
@@ -115,6 +182,14 @@ app.get('/update/:id', async (req, res) => {
       message: 'Ошибка загрузки книги: ' + error.message
     });
   }
+});
+
+// ============ НОВЫЙ РОУТ ДЛЯ ПРОФИЛЯ ============
+app.get('/profile', isAuthenticated, (req, res) => {
+  res.render('profile', { 
+    title: 'Мой профиль',
+    user: req.user 
+  });
 });
 
 // Обработка ошибок 404
@@ -139,4 +214,5 @@ app.listen(PORT, () => {
   console.log(`🚀 Сервер запущен на порту ${PORT}`);
   console.log(`📚 http://localhost:${PORT}`);
   console.log(`🔗 API: http://localhost:${PORT}/api/books`);
+  console.log(`🔐 Login: http://localhost:${PORT}/api/user/login`);
 });

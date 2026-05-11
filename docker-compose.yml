@@ -18,6 +18,7 @@ services:
       - mongodb
     environment:
       - MONGODB_URI=mongodb://mongodb:27017/library
+      - SESSION_SECRET=your-super-secret-key-change-this-in-production
     volumes:
       - ./uploads:/app/uploads
     networks:

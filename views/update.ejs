@@ -34,7 +34,7 @@
         <% if (book.fileBook && book.fileBook.trim()) { %>
             <p>
                 <strong>Текущий файл:</strong> 
-                <a href="/api/books/<%= book.id %>/download">Скачать</a>
+                <a href="/api/books/<%= book._id %>/download">Скачать</a>
             </p>
         <% } %>
         
@@ -44,7 +44,7 @@
         </p>
         
         <button type="submit">💾 Сохранить</button>
-        <a href="/books/<%= book.id %>">Отмена</a>
+        <a href="/">Отмена</a>
     </form>
     
     <script>
@@ -60,12 +60,18 @@
             const file = document.getElementById('fileBook').files[0];
             if (file) formData.append('fileBook', file);
             
-            const res = await fetch(`/api/books/<%= book.id %>`, { method: 'PUT', body: formData });
-            if (res.ok) {
-                const book = await res.json();
-                window.location.href = `/books/${book.id}`;
-            } else {
-                alert('Ошибка при сохранении');
+            try {
+                const res = await fetch(`/api/books/<%= book._id %>`, { method: 'PUT', body: formData });
+                
+                if (res.ok) {
+                    const book = await res.json();
+                    window.location.href = `/books/${book._id || book.id}`;
+                } else {
+                    const error = await res.json();
+                    alert('Ошибка при сохранении: ' + (error.error || 'Неизвестная ошибка'));
+                }
+            } catch (error) {
+                alert('Ошибка: ' + error.message);
             }
         };
     </script>

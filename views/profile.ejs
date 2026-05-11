@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title><%= title %></title>
+</head>
+<body>
+    <h1>👤 Мой профиль</h1>
+    
+    <p><strong>Имя:</strong> <%= user.name %></p>
+    <p><strong>Email:</strong> <%= user.email %></p>
+    <p><strong>Зарегистрирован:</strong> <%= new Date(user.createdAt).toLocaleDateString() %></p>
+    
+    <hr>
+    
+    <a href="/">📚 К книгам</a>
+    &nbsp;|&nbsp;
+    <a href="/api/user/logout">🚪 Выйти</a>
+</body>
+</html>

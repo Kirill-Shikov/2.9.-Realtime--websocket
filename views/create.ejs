@@ -53,12 +53,19 @@
             const file = document.getElementById('fileBook').files[0];
             if (file) formData.append('fileBook', file);
             
-            const res = await fetch('/api/books', { method: 'POST', body: formData });
-            if (res.ok) {
-                const book = await res.json();
-                window.location.href = `/books/${book.id}`;
-            } else {
-                alert('Ошибка при создании');
+            try {
+                const res = await fetch('/api/books', { method: 'POST', body: formData });
+                
+                if (res.ok) {
+                    const book = await res.json();
+                    const bookId = book._id || book.id;
+                    window.location.href = `/books/${bookId}`;
+                } else {
+                    const error = await res.json();
+                    alert('Ошибка при создании: ' + (error.error || 'Неизвестная ошибка'));
+                }
+            } catch (error) {
+                alert('Ошибка: ' + error.message);
             }
         };
     </script>
