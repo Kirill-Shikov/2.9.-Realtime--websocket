@@ -2,13 +2,17 @@ const express = require('express');
 const mongoose = require('mongoose');
 const session = require('express-session');
 const passport = require('passport');
-const crypto = require('crypto');
+const http = require('http');
+const socketIo = require('socket.io');
 const bookRouter = require('./routes/books');
 const authRouter = require('./routes/auth');
 const fs = require('fs');
 const path = require('path');
 
 const app = express();
+const server = http.createServer(app);
+const io = socketIo(server);
+
 const PORT = process.env.PORT || 3000;
 
 // Подключение к MongoDB
@@ -95,6 +99,87 @@ function isAuthenticated(req, res, next) {
   res.redirect('/api/user/login');
 }
 
+// ============ SOCKET.IO КОММЕНТАРИИ ============
+const Comment = require('./models/Comment');
+
+io.use((socket, next) => {
+  const req = socket.request;
+  const res = {};
+  session({
+    secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
+    resave: false,
+    saveUninitialized: false
+  })(req, res, () => {
+    next();
+  });
+});
+
+io.on('connection', (socket) => {
+  console.log('🔌 New client connected:', socket.id);
+  
+  // Присоединяемся к комнате книги
+  socket.on('join-book', (bookId) => {
+    socket.join(`book-${bookId}`);
+    console.log(`Client ${socket.id} joined room book-${bookId}`);
+  });
+  
+  // Отсоединяемся от комнаты
+  socket.on('leave-book', (bookId) => {
+    socket.leave(`book-${bookId}`);
+    console.log(`Client ${socket.id} left room book-${bookId}`);
+  });
+  
+  // Получение истории комментариев
+  socket.on('get-comments', async (bookId, callback) => {
+    try {
+      const comments = await Comment.find({ bookId })
+        .sort({ createdAt: -1 })
+        .limit(50);
+      callback(comments.reverse());
+    } catch (error) {
+      console.error('Error getting comments:', error);
+      callback([]);
+    }
+  });
+  
+  // Новый комментарий
+  socket.on('new-comment', async (data, callback) => {
+    try {
+      const { bookId, userName, text } = data;
+      
+      if (!text || text.trim() === '') {
+        callback({ success: false, error: 'Комментарий не может быть пустым' });
+        return;
+      }
+      
+      const comment = new Comment({
+        bookId,
+        user: userName,
+        text: text.trim()
+      });
+      
+      await comment.save();
+      
+      // Отправляем комментарий всем в комнате
+      io.to(`book-${bookId}`).emit('comment-added', {
+        id: comment.id,
+        user: comment.user,
+        text: comment.text,
+        createdAt: comment.createdAt
+      });
+      
+      callback({ success: true });
+    } catch (error) {
+      console.error('Error saving comment:', error);
+      callback({ success: false, error: 'Ошибка при сохранении комментария' });
+    }
+  });
+  
+  socket.on('disconnect', () => {
+    console.log('🔌 Client disconnected:', socket.id);
+  });
+});
+
 // ============ РОУТЫ ============
 // Роуты аутентификации
 app.use('/api/user', authRouter);
@@ -106,8 +191,7 @@ app.use('/api', bookRouter);
 app.get('/', isAuthenticated, async (req, res) => {
   try {
     const Book = require('./models/Book');
-    const books = await Book.find().lean();
-    console.log(`📚 Found ${books.length} books`);
+    const books = await Book.find();
     
     res.render('index', { 
       title: 'Библиотека - список книг',
@@ -139,7 +223,8 @@ app.get('/books/:id', isAuthenticated, async (req, res) => {
     res.render('view', { 
       title: book.title,
       book: book.toJSON ? book.toJSON() : book,
-      user: req.user
+      user: req.user,
+      bookId: id
     });
   } catch (error) {
     console.error('Error loading book:', error.message);
@@ -173,7 +258,8 @@ app.get('/update/:id', isAuthenticated, async (req, res) => {
     res.render('update', { 
       title: `Редактирование: ${book.title}`,
       book: book.toJSON ? book.toJSON() : book,
-      user: req.user
+      user: req.user,
+       bookId: id
     });
   } catch (error) {
     console.error('Error loading book for edit:', error.message);
@@ -184,7 +270,6 @@ app.get('/update/:id', isAuthenticated, async (req, res) => {
   }
 });
 
-// ============ НОВЫЙ РОУТ ДЛЯ ПРОФИЛЯ ============
 app.get('/profile', isAuthenticated, (req, res) => {
   res.render('profile', { 
     title: 'Мой профиль',
@@ -210,7 +295,7 @@ app.use((err, req, res, next) => {
 });
 
 // Запуск сервера
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(`🚀 Сервер запущен на порту ${PORT}`);
   console.log(`📚 http://localhost:${PORT}`);
   console.log(`🔗 API: http://localhost:${PORT}/api/books`);

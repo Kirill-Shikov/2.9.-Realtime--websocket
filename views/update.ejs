@@ -34,7 +34,7 @@
         <% if (book.fileBook && book.fileBook.trim()) { %>
             <p>
                 <strong>Текущий файл:</strong> 
-                <a href="/api/books/<%= book._id %>/download">Скачать</a>
+                <a href="/api/books/<%= bookId %>/download">Скачать</a>
             </p>
         <% } %>
         
@@ -44,10 +44,15 @@
         </p>
         
         <button type="submit">💾 Сохранить</button>
-        <a href="/">Отмена</a>
+        <a href="/books/<%= bookId %>">Отмена</a>
     </form>
     
     <script>
+        // Берём ID из переменной, переданной с сервера
+        const bookId = '<%= bookId %>';
+        
+        console.log('Update page - Book ID:', bookId);
+        
         document.getElementById('bookForm').onsubmit = async (e) => {
             e.preventDefault();
             
@@ -60,8 +65,12 @@
             const file = document.getElementById('fileBook').files[0];
             if (file) formData.append('fileBook', file);
             
+            console.log('Updating book ID:', bookId);
+            console.log('URL:', `/api/books/${bookId}`);
+            
             try {
-                const res = await fetch(`/api/books/<%= book._id %>`, { method: 'PUT', body: formData });
+                const res = await fetch(`/api/books/${bookId}`, { method: 'PUT', body: formData });
+                console.log('Response status:', res.status);
                 
                 if (res.ok) {
                     const book = await res.json();
@@ -71,6 +80,7 @@
                     alert('Ошибка при сохранении: ' + (error.error || 'Неизвестная ошибка'));
                 }
             } catch (error) {
+                console.error('Update error:', error);
                 alert('Ошибка: ' + error.message);
             }
         };

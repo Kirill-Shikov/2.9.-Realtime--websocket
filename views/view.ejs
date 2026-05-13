@@ -12,26 +12,56 @@
     <p><strong>В избранном:</strong> <%= book.favorite ? 'Да' : 'Нет' %></p>
     
     <% if (book.fileBook && book.fileBook.trim()) { %>
-        <p><strong>Файл:</strong> <a href="/api/books/<%= book._id %>/download">Скачать</a></p>
+        <p><strong>Файл:</strong> <a href="/api/books/<%= bookId %>/download">Скачать</a></p>
     <% } %>
     
     <hr>
     
-    <a href="/update/<%= book._id %>">✏️ Редактировать</a>
-    <button onclick="deleteBook('<%= book._id %>')">🗑️ Удалить</button>
+    <a href="/update/<%= bookId %>">✏️ Редактировать</a>
+    <button onclick="window.deleteBook()">🗑️ Удалить</button>
     <a href="/">← Назад</a>
     
+    <hr>
+    <h3>💬 Комментарии</h3>
+    
+    <div id="comments-list">Загрузка комментариев...</div>
+    
+    <div>
+        <textarea id="comment-text" rows="3" cols="50" placeholder="Напишите ваш комментарий..."></textarea>
+        <br>
+        <button onclick="sendComment()">Отправить</button>
+        <span id="comment-error" style="color: red;"></span>
+    </div>
+    
+    <script src="/socket.io/socket.io.js"></script>
     <script>
-        async function deleteBook(id) {
-            if (!id) {
-                alert('Ошибка: ID книги не найден');
+        // Установка глобальных переменных
+        window.bookId = '<%= bookId %>';
+        window.userName = '<%= user.name %>';
+        
+        console.log('=== PAGE LOADED ===');
+        console.log('window.bookId:', window.bookId);
+        console.log('window.userName:', window.userName);
+        
+        let socket = null;
+        
+        window.deleteBook = async function() {
+            const id = window.bookId;
+            console.log('=== DELETE BUTTON CLICKED ===');
+            console.log('window.bookId:', id);
+            
+            if (!id || id === 'undefined' || id === '') {
+                alert('Ошибка: ID книги не найден. Получено: ' + id);
                 return;
             }
             
             if (!confirm('Удалить книгу?')) return;
             
             try {
-                const res = await fetch(`/api/books/${id}`, { method: 'DELETE' });
+                const url = `/api/books/${id}`;
+                console.log('Fetching:', url);
+                const res = await fetch(url, { method: 'DELETE' });
+                console.log('Response status:', res.status);
                 
                 if (res.ok) {
                     window.location.href = '/';
@@ -40,9 +70,91 @@
                     alert('Ошибка при удалении: ' + (error.error || 'Неизвестная ошибка'));
                 }
             } catch (error) {
+                console.error('Delete error:', error);
                 alert('Ошибка: ' + error.message);
             }
+        };
+        
+        function initSocket() {
+            socket = io();
+            
+            socket.on('connect', () => {
+                console.log('Socket connected');
+                if (window.bookId && window.bookId !== 'undefined') {
+                    socket.emit('join-book', window.bookId);
+                    loadComments();
+                } else {
+                    console.error('Book ID is empty!');
+                }
+            });
+            
+            socket.on('comment-added', (comment) => {
+                addCommentToList(comment);
+            });
         }
+        
+        function loadComments() {
+            socket.emit('get-comments', window.bookId, (comments) => {
+                const container = document.getElementById('comments-list');
+                if (!comments || comments.length === 0) {
+                    container.innerHTML = '<div>Нет комментариев. Будьте первым!</div>';
+                } else {
+                    container.innerHTML = '';
+                    comments.forEach(c => addCommentToList(c, false));
+                }
+            });
+        }
+        
+        function addCommentToList(comment, isNew = true) {
+            const container = document.getElementById('comments-list');
+            const div = document.createElement('div');
+            div.style.marginBottom = '15px';
+            div.style.padding = '10px';
+            div.style.borderBottom = '1px solid #ddd';
+            div.innerHTML = `
+                <strong>${escapeHtml(comment.user)}</strong>
+                <small> (${new Date(comment.createdAt).toLocaleString()})</small>
+                <div>${escapeHtml(comment.text)}</div>
+            `;
+            container.appendChild(div);
+            if (isNew) div.scrollIntoView({ behavior: 'smooth' });
+        }
+        
+        function sendComment() {
+            const text = document.getElementById('comment-text').value.trim();
+            const errorDiv = document.getElementById('comment-error');
+            
+            if (!text) {
+                errorDiv.textContent = 'Введите текст';
+                return;
+            }
+            if (!window.bookId || window.bookId === 'undefined') {
+                errorDiv.textContent = 'Ошибка: ID книги не найден';
+                return;
+            }
+            
+            errorDiv.textContent = '';
+            
+            socket.emit('new-comment', {
+                bookId: window.bookId,
+                userName: window.userName,
+                text: text
+            }, (response) => {
+                if (response.success) {
+                    document.getElementById('comment-text').value = '';
+                } else {
+                    errorDiv.textContent = response.error || 'Ошибка';
+                }
+            });
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        document.addEventListener('DOMContentLoaded', initSocket);
     </script>
 </body>
 </html>
